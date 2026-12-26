@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import health, metrics, scenarios, sensors, workloads
+from app.api.routes import health, metrics, research, scenarios, sensors, workloads
 from app.core.config import settings
 from app.db.seed import seed_database
 from app.db.session import Base, SessionLocal, engine
@@ -47,3 +47,4 @@ app.include_router(metrics.router)
 app.include_router(sensors.router)
 app.include_router(workloads.router)
 app.include_router(scenarios.router)
+app.include_router(research.router)

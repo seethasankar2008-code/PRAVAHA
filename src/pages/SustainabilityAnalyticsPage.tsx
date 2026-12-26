@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { BarChart3, Droplets, Gauge, Leaf, ShieldCheck } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { BarChart3, Droplets, FlaskConical, Gauge, Leaf, ShieldCheck } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { ResearchBenchmarkPanel } from '../components/ResearchBenchmarkPanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { FORMULA_CARDS } from '../engine/accountingEngine';
 import {
@@ -22,6 +23,7 @@ import { useSimulation } from '../store/SimulationContext';
 
 export const SustainabilityAnalyticsPage: React.FC = () => {
   const { facility, conditions, activeStrategyId, history, optimisation } = useSimulation();
+  const [activeTab, setActiveTab] = useState<'overview' | 'research'>('overview');
   const latest = history[history.length - 1];
   const itLoadKw = computeItLoadKw(facility, conditions.cpuUtilPct, conditions.gpuUtilPct);
 
@@ -51,22 +53,54 @@ export const SustainabilityAnalyticsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="rounded-md border border-[#DFE4EA] bg-white p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge variant="info">
-            <BarChart3 className="h-3 w-3" /> SIMULATED PROJECTIONS ONLY
-          </StatusBadge>
-          <StatusBadge variant="warn">ZERO MEASURED CLAIMS FABRICATED</StatusBadge>
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-[#DFE4EA] bg-white p-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge variant="info">
+              <BarChart3 className="h-3 w-3" /> SIMULATED PROJECTIONS ONLY
+            </StatusBadge>
+            <StatusBadge variant="warn">ZERO MEASURED CLAIMS FABRICATED</StatusBadge>
+          </div>
+          <h1 className="mt-2 text-lg font-semibold text-[#202C3A]">
+            Sustainability Analytics &amp; Accounting Methodology
+          </h1>
+          <p className="mt-0.5 text-xs text-[#687789]">
+            Unified accounting across Energy (PUE), Water (WUE), Carbon (gCO₂e/kWh &amp; kgCO₂e/hr),
+            and Compute Thermal Compliance. Every metric below displays its exact simulated formula
+            and avoids mixing projected estimates with measured utility metering.
+          </p>
         </div>
-        <h1 className="mt-2 text-lg font-semibold text-[#202C3A]">
-          Sustainability Analytics &amp; Accounting Methodology
-        </h1>
-        <p className="mt-0.5 text-xs text-[#687789]">
-          Unified accounting across Energy (PUE), Water (WUE), Carbon (gCO₂e/kWh &amp; kgCO₂e/hr),
-          and Compute Thermal Compliance. Every metric below displays its exact simulated formula
-          and avoids mixing projected estimates with measured utility metering.
-        </p>
+        <div className="flex rounded border border-[#CBD5E1] bg-[#F8FAFC] p-0.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('overview')}
+            className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+              activeTab === 'overview'
+                ? 'bg-[#142334] text-white'
+                : 'text-[#495B6E] hover:bg-[#E7ECF2]'
+            }`}
+          >
+            Analytics Overview
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('research')}
+            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+              activeTab === 'research'
+                ? 'bg-[#2868B2] text-white'
+                : 'text-[#495B6E] hover:bg-[#E7ECF2]'
+            }`}
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            Research &amp; Ablation
+          </button>
+        </div>
       </div>
+
+      {activeTab === 'research' ? (
+        <ResearchBenchmarkPanel />
+      ) : (
+        <>
 
       {/* 4 Sustainability Pillars */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -266,6 +300,8 @@ export const SustainabilityAnalyticsPage: React.FC = () => {
           ))}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };
