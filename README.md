@@ -6,46 +6,82 @@
 
 ---
 
-## Overview
+## Architecture (Phase 1 — Data-Backed Platform)
 
-PRAVAHA is an interactive, working prototype for sustainable AI data-centre decision support. Rather than optimising cooling electricity alone, it transparently evaluates how **computing workloads, cooling strategies, electrical energy, water consumption, grid carbon intensity, thermal safety, and operational costs** interact under changing environmental and water-stress conditions.
+- **Frontend** (Vercel-ready): React 19 + TypeScript + Vite 8 + Tailwind CSS v4 + Recharts 3 + Lucide React
+  - Typed REST client (`src/api/pravahaApi.ts`) with automatic graceful fallback to local simulation when the backend is unreachable
+  - Explicit **LIVE API / SIMULATION / DATASET** provenance badges across the header, Command Centre, and Workload Orchestration
+- **Backend** (Render-ready): Python FastAPI + Pydantic v2 + SQLAlchemy 2.x + Alembic migrations (`backend/`)
+  - Endpoints: `/api/health`, `/api/facilities`, `/api/metrics/*`, `/api/optimise`, `/api/sensors/*`, `/api/workloads/*`, `/api/scenarios/*`, `/api/decisions/*`
+  - CORS configured for local dev (`http://localhost:5173`, `http://127.0.0.1:5173`) and Vercel production (`https://pravaha-ten.vercel.app`)
+- **Database**:
+  - **Production / Docker**: PostgreSQL 16 (with optional TimescaleDB hypertable DDL in `backend/migrations/001_postgres_timescale_optional.sql`)
+  - **Local dev fallback**: SQLite (`backend/pravaha.db`) when PostgreSQL is unavailable
+- **Real Dataset Integration (Google Borg Cluster Data 2011-2, CC BY 4.0)**:
+  - Reproducible extractor: `backend/scripts/preprocess_borg_trace.py`
+  - Verified local subset in `backend/data/processed/`:
+    - `borg_task_usage_sample.csv` — **2,000 real rows** (`600,000,000–900,000,000 µs`, 220 distinct jobs, 1,770 machines)
+    - `borg_job_events_sample.csv` — **1,500 real rows**
+    - `borg_manifest.json` — SHA-256 checksums, source URLs, license, and limitations
+  - See [`backend/data/README.md`](backend/data/README.md) for full provenance and limitations.
 
-> **Data Integrity Notice:** This prototype runs entirely on a local, deterministic physics and rule-based optimisation engine. All sensor readings, telemetry trends, PUE/WUE figures, emissions, and costs are **synthetic simulated values**. No physical ESP32 hardware, live DCIM feeds, or trained ML/deep-learning models are claimed.
+> **Data Integrity Notice:** Google Borg 2011-2 records are genuine historical workload traces in original normalized CPU/memory units and microsecond timestamps. All power (kW), cooling, water (L/hr, WUE), inlet temperature (°C), carbon (gCO₂e/kWh), and cost figures are deterministic physics simulations — no physical ESP32 hardware or trained ML models are claimed in Phase 1.
 
-## Key Capabilities
+## Running Locally (Windows PowerShell)
 
-1. **Command Centre** — 9 core operational KPIs (IT Energy, Cooling Energy, PUE, WUE, Inlet Temp, Humidity, Water Demand, Carbon Intensity, Workload Utilisation) with formula tooltips, live simulated trends, power breakdown, and alerts.
-2. **Infrastructure Digital Twin** — Interactive 2D data-hall layout with Hot/Cold aisle containment, thermal/power/sensor overlay toggles, and click-to-inspect rack telemetry (`VIRTUAL 2D ENGINEERING TWIN`).
-3. **Virtual Sensor Intelligence** — 12 simulated IoT nodes with Start/Pause/Reset controls, live workload/weather disturbance injection, category filters, and per-node history charts (`SIMULATED IoT DATA`).
-4. **Resource Intelligence Engine** — Multi-objective weighted decision engine (Energy, Water, Carbon, Performance, Cost) with configurable priorities, preset profiles, stacked score decomposition, safety constraint validation, and explainable trade-offs.
-5. **Water-Aware Cooling Strategies** — Compares 5 conceptual cooling architectures (Air, Evaporative, Direct-to-Chip Liquid, Dry, Hybrid Adiabatic + Liquid) across Normal, Moderate, and Severe water-stress regimes.
-6. **Workload-Aware Orchestration** — 24-hour scheduling simulation distinguishing deadline-sensitive (SLA-locked) vs flexible workloads, shifting flexible compute toward lower-carbon and cooler ambient hours while preserving deadlines.
-7. **Scenario Laboratory** — Interactive what-if simulator with 8 parameter controls, live baseline-vs-optimised comparison, and multi-scenario snapshot table.
-8. **Sustainability Analytics** — Energy, Water, Carbon, and Performance pillars with explicit metric formulas.
-9. **Decision History** — Filterable audit log of simulated decisions with CSV and JSON export.
-10. **Reports & Presentation Mode** — Print-ready executive report with Wikimedia Commons attribution and a reproducible 10-step Presentation Mode walkthrough.
+### 1. Option A — Local SQLite (Zero-Setup Dev)
 
-## Tech Stack
-
-- React 19 + TypeScript + Vite
-- Tailwind CSS v4
-- Recharts
-- Lucide React
-- Locally bundled Wikimedia Commons reference photography (`public/assets/`, attributed in `src/data/assetCredits.ts`)
-
-## Getting Started
-
-```bash
-npm install
-npm run dev
+**Terminal 1 — FastAPI Backend:**
+```powershell
+cd C:\Users\seeth\.gemini\antigravity\scratch\pravaha\backend
+python -m pip install -r requirements.txt
+python -m alembic upgrade head
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Build for production:
-
-```bash
-npm run build
+**Terminal 2 — React + Vite Frontend:**
+```powershell
+cd C:\Users\seeth\.gemini\antigravity\scratch\pravaha
+npm.cmd install
+npm.cmd run dev
 ```
+
+### 2. Option B — Local PostgreSQL via Docker Compose
+
+```powershell
+cd C:\Users\seeth\.gemini\antigravity\scratch\pravaha
+docker compose up -d postgres
+
+# Point backend at PostgreSQL and run Alembic migrations
+cd backend
+$env:DATABASE_URL="postgresql+psycopg2://pravaha:pravaha_dev_password@127.0.0.1:5432/pravaha"
+$env:ALLOW_SQLITE_FALLBACK="false"
+python -m alembic upgrade head
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+*(Or run both PostgreSQL + FastAPI inside Docker with `docker compose up --build`.)*
+
+### 3. Re-running Dataset Preprocessing & Tests
+
+```powershell
+# Re-download and preprocess real Google Borg 2011-2 trace subset
+cd C:\Users\seeth\.gemini\antigravity\scratch\pravaha\backend
+python scripts/preprocess_borg_trace.py
+
+# Run backend API & persistence tests
+python -m pytest -v tests/test_api.py
+
+# Run frontend type-check & production build
+cd C:\Users\seeth\.gemini\antigravity\scratch\pravaha
+npm.cmd run build
+```
+
+## Deployment
+
+- **Frontend (Vercel)**: `vercel.json` preserves Vite SPA routing. Set `VITE_API_BASE_URL` in Vercel environment variables once Render is deployed (if unset/offline, PRAVAHA automatically runs in explicit `OFFLINE · LOCAL SIMULATION` mode).
+- **Backend (Render)**: Deploy using `render.yaml` Blueprint (`pravaha-api` web service + `pravaha-db` PostgreSQL database).
 
 ## Photography Attribution
 
-All equipment and facility photographs in `public/assets/` are verified Wikimedia Commons images stored locally for reliable offline/presentation loading. Full creator, license, and source URL credits are listed in [`src/data/assetCredits.ts`](src/data/assetCredits.ts) and inside the **Reports** view.
+All equipment and facility photographs in `public/assets/` are verified Wikimedia Commons images attributed in [`src/data/assetCredits.ts`](src/data/assetCredits.ts) and inside the **Reports** view.

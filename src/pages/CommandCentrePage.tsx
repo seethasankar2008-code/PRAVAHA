@@ -43,6 +43,11 @@ export const CommandCentrePage: React.FC = () => {
     optimisation,
     setActivePage,
     setWaterStress,
+    backendStatus,
+    backendHealth,
+    backendError,
+    refreshBackend,
+    presentationOpen,
   } = useSimulation();
 
   const latest = history[history.length - 1];
@@ -68,6 +73,69 @@ export const CommandCentrePage: React.FC = () => {
 
   return (
     <div className="space-y-5">
+      {/* Backend Connection & Provenance Strip (compact in Presentation View) */}
+      {presentationOpen ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#DFE4EA] bg-white px-3.5 py-2 text-[11px] text-[#495B6E]">
+          <StatusBadge variant={backendStatus === 'connected' ? 'ok' : 'warn'}>
+            {backendStatus === 'connected' ? 'LIVE DATA BACKEND' : 'SIMULATION FALLBACK'}
+          </StatusBadge>
+          <StatusBadge variant="info">PHYSICS TELEMETRY SIMULATION</StatusBadge>
+          {backendHealth && backendHealth.borgUsageRows > 0 && (
+            <StatusBadge variant="teal">
+              GOOGLE BORG 2011-2 TRACE ({backendHealth.borgUsageRows.toLocaleString()} rows)
+            </StatusBadge>
+          )}
+        </div>
+      ) : (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2 text-[11px] ${
+            backendStatus === 'connected'
+              ? 'border-[#BDE0DF] bg-[#F2FAF9] text-[#204E4E]'
+              : backendStatus === 'connecting'
+                ? 'border-[#DFE4EA] bg-[#F8FAFC] text-[#495B6E]'
+                : 'border-[#EED3A3] bg-[#FFFBF2] text-[#7A4B0A]'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              variant={
+                backendStatus === 'connected'
+                  ? 'ok'
+                  : backendStatus === 'connecting'
+                    ? 'neutral'
+                    : 'warn'
+              }
+            >
+              {backendStatus === 'connected'
+                ? `LIVE API (${backendHealth?.databaseDialect.toUpperCase() ?? 'DB'})`
+                : backendStatus === 'connecting'
+                  ? 'CONNECTING BACKEND…'
+                  : 'OFFLINE · LOCAL SIMULATION'}
+            </StatusBadge>
+            <StatusBadge variant="info">SIMULATION: PHYSICS TELEMETRY</StatusBadge>
+            {backendHealth && backendHealth.borgUsageRows > 0 && (
+              <StatusBadge variant="teal">
+                DATASET: BORG 2011-2 ({backendHealth.borgUsageRows.toLocaleString()} rows)
+              </StatusBadge>
+            )}
+            <span className="text-[11px]">
+              {backendStatus === 'connected'
+                ? `Persisted in ${backendHealth?.usingSqliteFallback ? 'local SQLite fallback' : backendHealth?.databaseDialect} · ${backendHealth?.telemetryCount ?? 0} telemetry pts, ${backendHealth?.decisionsCount ?? 0} decisions, ${backendHealth?.scenariosCount ?? 0} scenarios.`
+                : backendStatus === 'offline'
+                  ? `Backend unreachable (${backendError ?? 'network error'}). Showing transparent client-side simulation fallback.`
+                  : 'Querying FastAPI health, DB telemetry, and Google Borg dataset provenance…'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshBackend()}
+            className="rounded border border-current/25 bg-white/70 px-2 py-0.5 font-semibold hover:bg-white"
+          >
+            Retry Sync
+          </button>
+        </div>
+      )}
+
       {/* Context Banner */}
       <div className="grid grid-cols-1 gap-4 rounded-md border border-[#DFE4EA] bg-white p-4 lg:grid-cols-12">
         <div className="flex flex-col justify-between lg:col-span-8">

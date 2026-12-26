@@ -22,3 +22,13 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Backend Python / local DB / raw downloads
+__pycache__/
+*.py[cod]
+.pytest_cache/
+backend/*.db
+backend/*.db-journal
+backend/data/raw/
+backend/.env
+.env

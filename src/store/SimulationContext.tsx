@@ -1,4 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  pravahaApi,
+  type BackendHealth,
+  type BorgTraceSummary,
+} from '../api/pravahaApi';
 import { FACILITIES, getFacilityById } from '../engine/facilities';
 import { DEFAULT_WEIGHTS, runOptimisation } from '../engine/optimisationEngine';
 import { buildSavedScenario } from '../engine/scenarioEngine';
@@ -24,6 +29,8 @@ import type {
   TelemetryPoint,
   WaterStressLevel,
 } from '../engine/types';
+
+export type BackendStatus = 'connecting' | 'connected' | 'offline';
 
 function makeDefaultConditions(facility: FacilityProfile): OperatingConditions {
   return {
@@ -84,13 +91,12 @@ function makeDecisionRecord(
     costAfterHr: result.recommended.totalCostPerHr,
     safetyStatus: safetyHasFail ? 'FAIL' : safetyHasWarn ? 'WARNING' : 'PASS',
     explanation: result.recommendedAction,
-    tradeOffSummary:
-      [
-        improvedText ? `Improved: ${improvedText}` : 'No change vs baseline',
-        worsenedText ? `Trade-off: ${worsenedText}` : '',
-      ]
-        .filter(Boolean)
-        .join(' | '),
+    tradeOffSummary: [
+      improvedText ? `Improved: ${improvedText}` : 'No change vs baseline',
+      worsenedText ? `Trade-off: ${worsenedText}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | '),
     origin,
   };
 }
@@ -130,8 +136,16 @@ interface SimulationContextValue {
   setPresentationOpen: (open: boolean) => void;
   presentationStep: number;
   setPresentationStep: (step: number) => void;
+  judgesDemoOpen: boolean;
+  setJudgesDemoOpen: (open: boolean) => void;
   selectedRackId: string | null;
   setSelectedRackId: (id: string | null) => void;
+  // Phase 1 backend integration fields
+  backendStatus: BackendStatus;
+  backendHealth: BackendHealth | null;
+  backendError: string | null;
+  borgSummary: BorgTraceSummary | null;
+  refreshBackend: () => Promise<void>;
 }
 
 const SimulationContext = createContext<SimulationContextValue | null>(null);
@@ -145,6 +159,8 @@ export const SimulationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setActivePageState(page);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
+
+  const [facilities, setFacilities] = useState<FacilityProfile[]>(FACILITIES);
   const [facilityId, setFacilityIdState] = useState<string>(initialFacility.id);
   const [running, setRunning] = useState<boolean>(true);
   const [tickCount, setTickCount] = useState<number>(18);
@@ -158,9 +174,18 @@ export const SimulationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
   const [presentationOpen, setPresentationOpen] = useState<boolean>(false);
   const [presentationStep, setPresentationStep] = useState<number>(0);
+  const [judgesDemoOpen, setJudgesDemoOpen] = useState<boolean>(false);
   const [selectedRackId, setSelectedRackId] = useState<string | null>('R-A2');
 
-  const facility = useMemo(() => getFacilityById(facilityId), [facilityId]);
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>('connecting');
+  const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [borgSummary, setBorgSummary] = useState<BorgTraceSummary | null>(null);
+
+  const facility = useMemo(
+    () => facilities.find((f) => f.id === facilityId) ?? getFacilityById(facilityId),
+    [facilities, facilityId]
+  );
 
   const optimisation = useMemo(
     () => runOptimisation(facility, conditions, weights, activeStrategyId),
@@ -192,25 +217,43 @@ export const SimulationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       DEFAULT_WEIGHTS,
       initialFacility.defaultCoolingStrategy
     );
-    const prevCond: OperatingConditions = {
-      ...initialConditions,
-      waterStress: 'normal',
-      gpuUtilPct: 54,
-    };
-    const prevOpt = runOptimisation(initialFacility, prevCond, DEFAULT_WEIGHTS, 'evaporative');
-    return [
-      makeDecisionRecord(initialFacility, initialConditions, initOpt, 'initial'),
-      {
-        ...makeDecisionRecord(initialFacility, prevCond, prevOpt, 'initial'),
-        id: 'DEC-BASE01',
-        timestamp: '08:15:00',
-      },
-    ];
+    return [makeDecisionRecord(initialFacility, initialConditions, initOpt, 'initial')];
   });
 
   const [currentTimeLabel, setCurrentTimeLabel] = useState<string>(() =>
     new Date().toLocaleTimeString([], { hour12: false })
   );
+
+  const refreshBackend = useCallback(async () => {
+    setBackendStatus('connecting');
+    try {
+      const [health, remoteFacilities, remoteHist, remoteScenarios, remoteDecisions, remoteBorg] =
+        await Promise.all([
+          pravahaApi.getHealth(),
+          pravahaApi.getFacilities(),
+          pravahaApi.getMetricsHistory(facilityId, 24),
+          pravahaApi.getScenarios(),
+          pravahaApi.getDecisions(),
+          pravahaApi.getBorgTraceSummary(),
+        ]);
+      setBackendHealth(health);
+      setBackendStatus('connected');
+      setBackendError(null);
+      if (remoteFacilities.length > 0) setFacilities(remoteFacilities);
+      if (remoteHist.points.length > 0) setHistory(remoteHist.points);
+      setScenarios(remoteScenarios);
+      setDecisionHistory(remoteDecisions);
+      setBorgSummary(remoteBorg);
+    } catch (err) {
+      setBackendStatus('offline');
+      setBackendHealth(null);
+      setBackendError(err instanceof Error ? err.message : 'Backend unreachable');
+    }
+  }, [facilityId]);
+
+  useEffect(() => {
+    void refreshBackend();
+  }, [refreshBackend]);
 
   // Live clock & simulated IoT tick
   useEffect(() => {
@@ -260,19 +303,27 @@ export const SimulationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ]);
         return next;
       });
+      if (backendStatus === 'connected') {
+        void pravahaApi
+          .evaluateAndPersist(fac.id, cond, weights, strat, true)
+          .catch(() => undefined);
+      }
     },
-    []
+    [backendStatus, weights]
   );
 
-  const setFacilityId = useCallback((id: string) => {
-    const nextFac = getFacilityById(id);
-    const nextCond = makeDefaultConditions(nextFac);
-    setFacilityIdState(id);
-    setConditions(nextCond);
-    setActiveStrategyId(nextFac.defaultCoolingStrategy);
-    setHistory(seedInitialHistory(nextFac, nextCond, nextFac.defaultCoolingStrategy, 18));
-    setTickCount(18);
-  }, []);
+  const setFacilityId = useCallback(
+    (id: string) => {
+      const nextFac = facilities.find((f) => f.id === id) ?? getFacilityById(id);
+      const nextCond = makeDefaultConditions(nextFac);
+      setFacilityIdState(id);
+      setConditions(nextCond);
+      setActiveStrategyId(nextFac.defaultCoolingStrategy);
+      setHistory(seedInitialHistory(nextFac, nextCond, nextFac.defaultCoolingStrategy, 18));
+      setTickCount(18);
+    },
+    [facilities]
+  );
 
   const updateConditions = useCallback(
     (patch: Partial<OperatingConditions>) => {
@@ -302,34 +353,60 @@ export const SimulationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const saveCurrentScenario = useCallback(
     (name: string) => {
-      const { scenario } = buildSavedScenario(
-        name.trim() || `Scenario ${scenarios.length + 1}`,
-        facility,
-        conditions,
-        weights,
-        activeStrategyId
-      );
-      setScenarios((prev) => [scenario, ...prev].slice(0, 8));
+      const label = name.trim() || `Scenario ${scenarios.length + 1}`;
+      if (backendStatus === 'connected') {
+        void pravahaApi
+          .createScenario(label, facility.id, conditions, weights, activeStrategyId)
+          .then((saved) => {
+            setScenarios((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)].slice(0, 20));
+          })
+          .catch((err) => {
+            setBackendError(err instanceof Error ? err.message : 'Failed to save scenario');
+            const { scenario } = buildSavedScenario(label, facility, conditions, weights, activeStrategyId);
+            setScenarios((prev) => [scenario, ...prev].slice(0, 20));
+          });
+      } else {
+        const { scenario } = buildSavedScenario(label, facility, conditions, weights, activeStrategyId);
+        setScenarios((prev) => [scenario, ...prev].slice(0, 20));
+      }
     },
-    [facility, conditions, weights, activeStrategyId, scenarios.length]
+    [backendStatus, facility, conditions, weights, activeStrategyId, scenarios.length]
   );
 
-  const deleteScenario = useCallback((id: string) => {
-    setScenarios((prev) => prev.filter((s) => s.id !== id));
-  }, []);
+  const deleteScenario = useCallback(
+    (id: string) => {
+      setScenarios((prev) => prev.filter((s) => s.id !== id));
+      if (backendStatus === 'connected') {
+        void pravahaApi.deleteScenario(id).catch(() => undefined);
+      }
+    },
+    [backendStatus]
+  );
 
   const commitOptimisationDecision = useCallback(
     (origin: DecisionRecord['origin'] = 'manual', applyRecommended = true) => {
       const res = runOptimisation(facility, conditions, weights, activeStrategyId);
-      const record = makeDecisionRecord(facility, conditions, res, origin);
-      setDecisionHistory((prev) => [record, ...prev].slice(0, 40));
+      if (backendStatus === 'connected') {
+        void pravahaApi
+          .createDecision(facility.id, conditions, weights, activeStrategyId, origin)
+          .then((saved) => {
+            setDecisionHistory((prev) => [saved, ...prev.filter((d) => d.id !== saved.id)].slice(0, 60));
+          })
+          .catch(() => {
+            const localRec = makeDecisionRecord(facility, conditions, res, origin);
+            setDecisionHistory((prev) => [localRec, ...prev].slice(0, 60));
+          });
+      } else {
+        const record = makeDecisionRecord(facility, conditions, res, origin);
+        setDecisionHistory((prev) => [record, ...prev].slice(0, 60));
+      }
       if (applyRecommended) {
         setActiveStrategyId(res.recommendedStrategyId);
         pushImmediatePoint(facility, conditions, res.recommendedStrategyId);
       }
       return res;
     },
-    [facility, conditions, weights, activeStrategyId, pushImmediatePoint]
+    [backendStatus, facility, conditions, weights, activeStrategyId, pushImmediatePoint]
   );
 
   const resetSimulation = useCallback(() => {
@@ -346,7 +423,7 @@ export const SimulationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     activePage,
     setActivePage,
     facility,
-    facilities: FACILITIES,
+    facilities,
     setFacilityId,
     running,
     setRunning,
@@ -374,8 +451,15 @@ export const SimulationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setPresentationOpen,
     presentationStep,
     setPresentationStep,
+    judgesDemoOpen,
+    setJudgesDemoOpen,
     selectedRackId,
     setSelectedRackId,
+    backendStatus,
+    backendHealth,
+    backendError,
+    borgSummary,
+    refreshBackend,
   };
 
   return <SimulationContext.Provider value={value}>{children}</SimulationContext.Provider>;

@@ -1,0 +1,35 @@
+{
+  "dataset_id": "google-borg-clusterdata-2011-2",
+  "dataset_name": "Google Cluster Workload Traces (Borg v2, May 2011)",
+  "version": "clusterdata-2011-2 (v2.1 schema)",
+  "license": "CC BY 4.0",
+  "documentation_url": "https://github.com/google/cluster-data/blob/master/ClusterData2011_2.md",
+  "source_urls": {
+    "schema": "https://storage.googleapis.com/clusterdata-2011-2/schema.csv",
+    "job_events": "https://storage.googleapis.com/clusterdata-2011-2/job_events/part-00000-of-00500.csv.gz",
+    "task_usage": "https://storage.googleapis.com/clusterdata-2011-2/task_usage/part-00000-of-00500.csv.gz"
+  },
+  "extracted_at_utc": "2026-12-26T16:47:58.888254+00:00",
+  "timestamp_unit": "microseconds since trace epoch (trace begins at 600s = 600000000 us)",
+  "resource_unit": "normalized to largest machine capacity in cell (dimensionless [0, 1+])",
+  "limitations": [
+    "Subset contains only leading rows from shard 0 (part-00000-of-00500) of a 29-day single-cell 2011 trace.",
+    "CPU/memory values are obfuscated/normalized \u2014 NOT raw watts, kilowatts, or GPU metrics.",
+    "Contains NO facility cooling, water, ambient weather, or grid carbon measurements.",
+    "Used strictly as real historical compute-activity shape/demand provenance inside PRAVAHA."
+  ],
+  "files": {
+    "borg_job_events_sample.csv": {
+      "rows": 1500,
+      "min_time_us": 0,
+      "max_time_us": 0,
+      "sha256": "267fd91797f7a9a04b9faec5ab4e52f15eb4a06193ee90e05e9111b8126c4e18"
+    },
+    "borg_task_usage_sample.csv": {
+      "rows": 2000,
+      "min_time_us": 600000000,
+      "max_time_us": 900000000,
+      "sha256": "b33d0afccd1150368010cf076b439c9e4b57db38226e8287e4913e9c529b2971"
+    }
+  }
+}

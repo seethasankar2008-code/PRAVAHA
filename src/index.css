@@ -158,6 +158,10 @@ input[type="range"].pravaha-slider:focus-visible {
   white-space: nowrap;
 }
 
+.pravaha-table th.normal-case {
+  text-transform: none;
+}
+
 .pravaha-table td {
   font-size: 13px;
   color: #202C3A;
@@ -206,4 +210,26 @@ input[type="range"].pravaha-slider:focus-visible {
   body {
     background: #FFFFFF !important;
   }
+}
+
+/* Presentation View: restrained 1920x1080 screen-recording polish */
+.presentation-mode header {
+  box-shadow: 0 1px 0 rgba(20, 35, 52, 0.06);
+}
+
+.presentation-mode main h1 {
+  font-size: 1.25rem;
+  letter-spacing: -0.015em;
+}
+
+.presentation-mode main h2 {
+  font-size: 0.95rem;
+}
+
+.presentation-mode .pravaha-table th {
+  font-size: 11.5px;
+}
+
+.presentation-mode .pravaha-table td {
+  font-size: 13.5px;
 }

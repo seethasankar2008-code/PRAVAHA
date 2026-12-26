@@ -1,0 +1,13 @@
+-- Optional PostgreSQL / TimescaleDB production note.
+-- Schema tables themselves are created and versioned via Alembic migrations
+-- (`cd backend && alembic upgrade head`).
+--
+-- If you deploy on PostgreSQL with the TimescaleDB extension enabled, you may
+-- convert `telemetry_records` into a hypertable after running Alembic:
+--
+--   CREATE EXTENSION IF NOT EXISTS timescaledb;
+--   SELECT create_hypertable('telemetry_records', 'recorded_at', if_not_exists => TRUE);
+--   CREATE INDEX IF NOT EXISTS idx_telemetry_fac_time
+--     ON telemetry_records (facility_id, recorded_at DESC);
+--
+SELECT 1;

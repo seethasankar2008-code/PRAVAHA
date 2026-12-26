@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, Clock, Lock, Shuffle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarClock, CheckCircle2, Clock, Database, Lock, RefreshCw, Shuffle } from 'lucide-react';
 import {
   Area,
   CartesianGrid,
@@ -11,19 +11,64 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { pravahaApi, type BackendScheduleResponse } from '../api/pravahaApi';
 import { SliderControl } from '../components/SliderControl';
 import { StatusBadge } from '../components/StatusBadge';
 import { simulateWorkloadSchedule } from '../engine/workloadEngine';
 import { useSimulation } from '../store/SimulationContext';
 
 export const WorkloadOrchestrationPage: React.FC = () => {
-  const { facility, conditions, updateConditions, activeStrategyId } = useSimulation();
-  const [viewMode, setViewMode] = useState<'proposed' | 'baseline'>('proposed');
+  const {
+    facility,
+    conditions,
+    updateConditions,
+    activeStrategyId,
+    backendStatus,
+    borgSummary,
+    refreshBackend,
+  } = useSimulation();
 
-  const schedule = useMemo(
+  const [viewMode, setViewMode] = useState<'proposed' | 'baseline'>('proposed');
+  const [useBorgProfile, setUseBorgProfile] = useState<boolean>(true);
+  const [remoteSchedule, setRemoteSchedule] = useState<BackendScheduleResponse | null>(null);
+  const [loadingSched, setLoadingSched] = useState<boolean>(false);
+  const [schedError, setSchedError] = useState<string | null>(null);
+
+  const localFallbackSchedule = useMemo(
     () => simulateWorkloadSchedule(facility, conditions, activeStrategyId),
     [facility, conditions, activeStrategyId]
   );
+
+  useEffect(() => {
+    if (backendStatus !== 'connected') {
+      setRemoteSchedule(null);
+      setSchedError(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingSched(true);
+    setSchedError(null);
+    pravahaApi
+      .scheduleWorkloads(facility.id, conditions, activeStrategyId, useBorgProfile)
+      .then((res) => {
+        if (!cancelled) setRemoteSchedule(res);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRemoteSchedule(null);
+          setSchedError(err instanceof Error ? err.message : 'Failed to load backend schedule');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSched(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backendStatus, facility.id, conditions, activeStrategyId, useBorgProfile]);
+
+  const schedule = remoteSchedule ?? localFallbackSchedule;
+  const activeProfileSource = remoteSchedule?.profileSource ?? 'local_simulation';
 
   return (
     <div className="space-y-5">
@@ -31,26 +76,51 @@ export const WorkloadOrchestrationPage: React.FC = () => {
       <div className="flex flex-wrap items-start justify-between gap-4 rounded-md border border-[#DFE4EA] bg-white p-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge variant="info">
-              <CalendarClock className="h-3 w-3" /> SIMULATED 24-HOUR SCHEDULER
+            <StatusBadge
+              variant={activeProfileSource === 'google_borg_2011_2' ? 'teal' : 'info'}
+            >
+              <CalendarClock className="h-3 w-3" />
+              {activeProfileSource === 'google_borg_2011_2'
+                ? 'DATASET: GOOGLE BORG 2011-2'
+                : 'SIMULATION: CONCEPTUAL JOBS'}
+            </StatusBadge>
+            <StatusBadge variant={backendStatus === 'connected' ? 'ok' : 'warn'}>
+              {backendStatus === 'connected' ? 'LIVE API BACKEND' : 'OFFLINE FALLBACK'}
             </StatusBadge>
             <StatusBadge variant={schedule.allDeadlinesMet ? 'ok' : 'crit'}>
-              {schedule.allDeadlinesMet
-                ? '100% DEADLINES PRESERVED'
-                : 'DEADLINE CONFLICT'}
+              {schedule.allDeadlinesMet ? '100% DEADLINES PRESERVED' : 'DEADLINE CONFLICT'}
             </StatusBadge>
           </div>
           <h1 className="mt-2 text-lg font-semibold text-[#202C3A]">
             Workload-Aware Operational Orchestration
           </h1>
           <p className="mt-0.5 text-xs text-[#687789]">
-            Shifts flexible AI batch jobs away from high-carbon evening peaks and peak ambient heat
-            while locking deadline-sensitive inference/SLA workloads strictly inside their completion
-            windows. Simulated decision model — not connected to Slurm/Kubernetes production queues.
+            {remoteSchedule?.simulationNote ??
+              'Shifts flexible AI batch jobs away from high-carbon evening peaks and peak ambient heat while locking deadline-sensitive SLA workloads inside their completion windows. Local simulation fallback active.'}
           </p>
         </div>
 
-        <div className="w-full max-w-[260px]">
+        <div className="flex w-full flex-col gap-3 sm:max-w-[290px]">
+          <div className="flex rounded border border-[#CBD5E1] bg-[#F8FAFC] p-0.5">
+            <button
+              type="button"
+              onClick={() => setUseBorgProfile(true)}
+              className={`flex-1 rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
+                useBorgProfile ? 'bg-[#329A99] text-white' : 'text-[#495B6E] hover:bg-[#E7ECF2]'
+              }`}
+            >
+              Borg Trace Jobs
+            </button>
+            <button
+              type="button"
+              onClick={() => setUseBorgProfile(false)}
+              className={`flex-1 rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
+                !useBorgProfile ? 'bg-[#142334] text-white' : 'text-[#495B6E] hover:bg-[#E7ECF2]'
+              }`}
+            >
+              Conceptual AI Jobs
+            </button>
+          </div>
           <SliderControl
             id="wl-deadline-tight"
             label="Deadline Tightness"
@@ -60,21 +130,155 @@ export const WorkloadOrchestrationPage: React.FC = () => {
             unit="%"
             tone="amber"
             onChange={(v) => updateConditions({ deadlineTightness: v })}
-            helper="Higher values restrict flexible job shift windows."
           />
         </div>
+      </div>
+
+      {/* Loading / Error states */}
+      {loadingSched && (
+        <div className="flex items-center gap-2 rounded border border-[#C5D9F0] bg-[#F0F6FC] px-3.5 py-2 text-xs text-[#2868B2]">
+          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+          Recomputing 24-hour schedule via FastAPI backend…
+        </div>
+      )}
+      {schedError && (
+        <div className="rounded border border-[#ECC4C4] bg-[#FBECEC] px-3.5 py-2 text-xs text-[#B43C3C]">
+          Backend scheduling request failed ({schedError}). Displaying local simulation fallback.
+        </div>
+      )}
+
+      {/* Real Google Borg 2011-2 Dataset Provenance Panel */}
+      <div className="rounded-md border border-[#BDE0DF] bg-white p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EDF1F5] pb-3">
+          <div>
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#237473]">
+              <Database className="h-3.5 w-3.5" />
+              Real Dataset Provenance · Google Borg Cluster Data (2011-2, v2)
+            </div>
+            <p className="mt-0.5 text-xs text-[#495B6E]">
+              {borgSummary?.hasDataset
+                ? `${borgSummary.counts.taskUsageRows.toLocaleString()} real task_usage rows and ${borgSummary.counts.jobEventRows.toLocaleString()} job_events rows persisted in DB (${borgSummary.license}).`
+                : backendStatus === 'connected'
+                  ? 'No Borg trace rows currently imported in DB.'
+                  : 'Connect the FastAPI backend to inspect persisted Google Borg 2011-2 trace records.'}
+            </p>
+          </div>
+          {backendStatus === 'connected' && (
+            <button
+              type="button"
+              onClick={() => void refreshBackend()}
+              className="rounded border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#202C3A] hover:bg-[#F4F6F8]"
+            >
+              Refresh Provenance
+            </button>
+          )}
+        </div>
+
+        {borgSummary?.hasDataset ? (
+          <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="space-y-2 text-[11px] text-[#495B6E] lg:col-span-5">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded border border-[#EDF1F5] bg-[#F8FAFC] p-2">
+                  <div className="text-[10px] uppercase text-[#687789]">Distinct Jobs</div>
+                  <div className="tabular-nums text-sm font-bold text-[#142334]">
+                    {borgSummary.counts.distinctJobsInUsage}
+                  </div>
+                </div>
+                <div className="rounded border border-[#EDF1F5] bg-[#F8FAFC] p-2">
+                  <div className="text-[10px] uppercase text-[#687789]">Distinct Machines</div>
+                  <div className="tabular-nums text-sm font-bold text-[#142334]">
+                    {borgSummary.counts.distinctMachinesInUsage}
+                  </div>
+                </div>
+                <div className="rounded border border-[#EDF1F5] bg-[#F8FAFC] p-2">
+                  <div className="text-[10px] uppercase text-[#687789]">Mean CPU (norm)</div>
+                  <div className="tabular-nums text-sm font-bold text-[#237473]">
+                    {borgSummary.stats.avgMeanCpuRate?.toFixed(5) ?? '—'}
+                  </div>
+                </div>
+                <div className="rounded border border-[#EDF1F5] bg-[#F8FAFC] p-2">
+                  <div className="text-[10px] uppercase text-[#687789]">Mean Mem (norm)</div>
+                  <div className="tabular-nums text-sm font-bold text-[#2868B2]">
+                    {borgSummary.stats.avgCanonicalMemory?.toFixed(5) ?? '—'}
+                  </div>
+                </div>
+              </div>
+              <p>
+                <strong>Timestamps:</strong> {borgSummary.timestampUnit}.
+              </p>
+              <p>
+                <strong>Units:</strong> {borgSummary.resourceUnit}.
+              </p>
+              <ul className="list-disc space-y-0.5 pl-4 text-[10px] text-[#687789]">
+                {borgSummary.limitations.map((lim, i) => (
+                  <li key={i}>{lim}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="lg:col-span-7">
+              <div tabIndex={0} role="region" aria-label="Google Borg top jobs sample" className="table-wrapper rounded border border-[#DFE4EA]">
+                <table className="pravaha-table">
+                  <thead>
+                    <tr>
+                      <th>Borg Job ID</th>
+                      <th>Samples</th>
+                      <th>Σ Norm CPU</th>
+                      <th>Avg Norm Mem</th>
+                      <th className="normal-case">Window (µs)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {borgSummary.topJobs.map((j) => (
+                      <tr key={j.jobId}>
+                        <td className="tabular-nums font-mono text-[11px] font-semibold text-[#237473]">
+                          {j.jobId}
+                        </td>
+                        <td className="tabular-nums text-xs">{j.taskSamples}</td>
+                        <td className="tabular-nums text-xs font-semibold">{j.totalNormCpu.toFixed(4)}</td>
+                        <td className="tabular-nums text-xs">{j.avgNormMem.toFixed(4)}</td>
+                        <td className="tabular-nums whitespace-nowrap text-[10px] text-[#687789]">
+                          {j.minStartTimeUs.toLocaleString()}–{j.maxEndTimeUs.toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {borgSummary.imports.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-[#687789]">
+                  {borgSummary.imports.map((imp) => (
+                    <span key={imp.id} className="rounded bg-[#F1F5F9] px-2 py-0.5 font-mono">
+                      {imp.fileName} · {imp.rowCount} rows · sha256:{imp.sha256}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="mt-3 rounded border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2.5 text-xs text-[#687789]">
+            Empty state: Start the FastAPI backend (`uvicorn app.main:app`) to load real persisted
+            Google Borg 2011-2 trace rows and SHA-256 provenance records.
+          </div>
+        )}
       </div>
 
       {/* Summary Impact Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-md border border-[#DFE4EA] bg-white p-3.5">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-[#687789]">
-            24h Carbon Footprint
+            24h Carbon Footprint (Simulated)
           </div>
           <div className="tabular-nums mt-1.5 text-xl font-semibold text-[#202C3A]">
-            {schedule.proposedTotalCarbonKg.toFixed(0)} <span className="text-xs font-normal text-[#687789]">kgCO₂e</span>
+            {schedule.proposedTotalCarbonKg.toFixed(0)}{' '}
+            <span className="text-xs font-normal text-[#687789]">kgCO₂e</span>
           </div>
-          <div className={`mt-1 text-xs font-semibold ${schedule.carbonDeltaPct <= 0 ? 'text-[#2D7D5B]' : 'text-[#B87314]'}`}>
+          <div
+            className={`mt-1 text-xs font-semibold ${
+              schedule.carbonDeltaPct <= 0 ? 'text-[#2D7D5B]' : 'text-[#B87314]'
+            }`}
+          >
             {schedule.carbonDeltaPct > 0 ? '+' : ''}
             {schedule.carbonDeltaPct}% vs baseline ({schedule.baselineTotalCarbonKg.toFixed(0)} kg)
           </div>
@@ -82,12 +286,17 @@ export const WorkloadOrchestrationPage: React.FC = () => {
 
         <div className="rounded-md border border-[#DFE4EA] bg-white p-3.5">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-[#687789]">
-            24h Cooling Water
+            24h Cooling Water (Simulated)
           </div>
           <div className="tabular-nums mt-1.5 text-xl font-semibold text-[#237473]">
-            {schedule.proposedTotalWaterL.toFixed(0)} <span className="text-xs font-normal text-[#687789]">L</span>
+            {schedule.proposedTotalWaterL.toFixed(0)}{' '}
+            <span className="text-xs font-normal text-[#687789]">L</span>
           </div>
-          <div className={`mt-1 text-xs font-semibold ${schedule.waterDeltaPct <= 0 ? 'text-[#2D7D5B]' : 'text-[#B87314]'}`}>
+          <div
+            className={`mt-1 text-xs font-semibold ${
+              schedule.waterDeltaPct <= 0 ? 'text-[#2D7D5B]' : 'text-[#B87314]'
+            }`}
+          >
             {schedule.waterDeltaPct > 0 ? '+' : ''}
             {schedule.waterDeltaPct}% vs baseline ({schedule.baselineTotalWaterL.toFixed(0)} L)
           </div>
@@ -95,12 +304,16 @@ export const WorkloadOrchestrationPage: React.FC = () => {
 
         <div className="rounded-md border border-[#DFE4EA] bg-white p-3.5">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-[#687789]">
-            Peak IT Load
+            Peak IT Load (Modeled kW)
           </div>
           <div className="tabular-nums mt-1.5 text-xl font-semibold text-[#202C3A]">
             {schedule.proposedPeakKw} <span className="text-xs font-normal text-[#687789]">kW</span>
           </div>
-          <div className={`mt-1 text-xs font-semibold ${schedule.peakKwDeltaPct <= 0 ? 'text-[#2D7D5B]' : 'text-[#B87314]'}`}>
+          <div
+            className={`mt-1 text-xs font-semibold ${
+              schedule.peakKwDeltaPct <= 0 ? 'text-[#2D7D5B]' : 'text-[#B87314]'
+            }`}
+          >
             {schedule.peakKwDeltaPct > 0 ? '+' : ''}
             {schedule.peakKwDeltaPct}% vs baseline ({schedule.baselinePeakKw} kW)
           </div>
@@ -108,13 +321,17 @@ export const WorkloadOrchestrationPage: React.FC = () => {
 
         <div className="rounded-md border border-[#DFE4EA] bg-white p-3.5">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-[#687789]">
-            Flexible Jobs Shifted
+            Jobs Shifted
           </div>
           <div className="tabular-nums mt-1.5 text-xl font-semibold text-[#2868B2]">
-            {schedule.flexibleJobsShifted} <span className="text-xs font-normal text-[#687789]">/ 5 flexible</span>
+            {schedule.flexibleJobsShifted}{' '}
+            <span className="text-xs font-normal text-[#687789]">
+              / {schedule.jobs.filter((j) => j.job.type === 'flexible').length} flexible
+            </span>
           </div>
           <div className="mt-1 flex items-center gap-1 text-xs font-medium text-[#2D7D5B]">
-            <CheckCircle2 className="h-3.5 w-3.5" /> 3/3 SLA jobs locked on time
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {schedule.jobs.filter((j) => j.deadlineMet).length}/{schedule.jobs.length} deadlines met
           </div>
         </div>
       </div>
@@ -127,7 +344,7 @@ export const WorkloadOrchestrationPage: React.FC = () => {
               24-Hour Load Shifting vs Grid Carbon Intensity
             </h2>
             <p className="text-[11px] text-[#687789]">
-              Compare baseline unshifted daytime clustering against proposed carbon- and heat-aware scheduling.
+              Baseline unshifted daytime clustering vs proposed carbon- and heat-aware scheduling.
             </p>
           </div>
         </div>
@@ -182,7 +399,7 @@ export const WorkloadOrchestrationPage: React.FC = () => {
               Workload Execution Timeline (00:00 – 24:00)
             </h2>
             <p className="text-[11px] text-[#687789]">
-              Red dashed vertical mark indicates hard completion deadline. Flexible jobs show ghost baseline bar.
+              Red dashed vertical mark indicates hard completion deadline.
             </p>
           </div>
           <div className="flex rounded border border-[#CBD5E1] bg-[#F8FAFC] p-0.5">
@@ -207,7 +424,6 @@ export const WorkloadOrchestrationPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Hour header */}
         <div className="space-y-2.5">
           <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase tracking-wide text-[#687789]">
             <div className="col-span-12 sm:col-span-4">Workload Job</div>
@@ -253,15 +469,12 @@ export const WorkloadOrchestrationPage: React.FC = () => {
                 </div>
 
                 <div className="relative h-8 rounded bg-[#EDF1F5] sm:col-span-8">
-                  {/* Ghost baseline bar when shifted */}
                   {viewMode === 'proposed' && row.shiftedByHrs !== 0 && (
                     <div
                       style={{ left: `${baseLeftPct}%`, width: `${widthPct}%` }}
                       className="absolute inset-y-1.5 rounded border border-dashed border-[#8FA0B2] bg-[#CBD5E1]/40"
-                      title={`Baseline: ${row.baselineStartHr}:00–${row.baselineEndHr}:00`}
                     />
                   )}
-                  {/* Active bar */}
                   <div
                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                     className={`absolute inset-y-1 flex items-center justify-center rounded px-1 text-[10px] font-semibold text-white transition-all duration-300 ${
@@ -274,11 +487,9 @@ export const WorkloadOrchestrationPage: React.FC = () => {
                         : `${String(start).padStart(2, '0')}:00–${String(start + row.job.durationHrs).padStart(2, '0')}:00`}
                     </span>
                   </div>
-                  {/* Deadline marker */}
                   <div
                     style={{ left: `${Math.min(99.5, deadlineLeftPct)}%` }}
                     className="absolute inset-y-0 w-0.5 bg-[#B43C3C]"
-                    title={`Hard Deadline: ${row.job.deadlineHr}:00`}
                   />
                 </div>
               </div>
@@ -287,7 +498,7 @@ export const WorkloadOrchestrationPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Detailed Schedule Comparison Table */}
+      {/* Job-Level Table */}
       <div className="rounded-md border border-[#DFE4EA] bg-white p-4">
         <h2 className="mb-3 text-sm font-semibold text-[#202C3A]">
           Job-Level Scheduling Impact &amp; Deadline Verification
