@@ -1,0 +1,209 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-canvas: #F4F6F8;
+  --color-surface: #FFFFFF;
+  --color-nav: #142334;
+  --color-nav-hover: #1D3148;
+  --color-nav-active: #243C57;
+  --color-brand: #2868B2;
+  --color-brand-dark: #1F5390;
+  --color-teal: #329A99;
+  --color-ink: #202C3A;
+  --color-ink-muted: #687789;
+  --color-line: #DFE4EA;
+  --color-ok: #2D7D5B;
+  --color-ok-bg: #EAF4EF;
+  --color-warn: #B87314;
+  --color-warn-bg: #FDF4E6;
+  --color-crit: #B43C3C;
+  --color-crit-bg: #FBECEC;
+}
+
+@layer base {
+  html, body {
+    font-family: var(--font-sans);
+    background-color: #F4F6F8;
+    color: #202C3A;
+    margin: 0;
+    padding: 0;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom accessible enterprise range slider (Modern Web Guidance pattern) */
+input[type="range"].pravaha-slider {
+  --slider-track-size: 6px;
+  --slider-thumb-size: 16px;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-track-color: #D5DCE4;
+  --slider-fill-color: #2868B2;
+  --slider-thumb-color: #2868B2;
+  --control-value: 50;
+  --attr-min: 0;
+  --attr-max: 100;
+  --slider-progress: calc(
+    (var(--control-value) - var(--attr-min)) / max(1, (var(--attr-max) - var(--attr-min))) * 100%
+  );
+  appearance: none;
+  -webkit-appearance: none;
+  inline-size: 100%;
+  block-size: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].pravaha-slider.teal {
+  --slider-fill-color: #329A99;
+  --slider-thumb-color: #329A99;
+}
+
+input[type="range"].pravaha-slider.amber {
+  --slider-fill-color: #B87314;
+  --slider-thumb-color: #B87314;
+}
+
+input[type="range"].pravaha-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    to right,
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+input[type="range"].pravaha-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 2px solid #FFFFFF;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 2px rgba(20, 35, 52, 0.35);
+}
+
+input[type="range"].pravaha-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type="range"].pravaha-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+input[type="range"].pravaha-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 2px solid #FFFFFF;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 2px rgba(20, 35, 52, 0.35);
+}
+
+input[type="range"].pravaha-slider:focus-visible {
+  outline: 2px solid var(--slider-fill-color);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Accessible responsive table wrapper (Modern Web Guidance pattern) */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.pravaha-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.pravaha-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.pravaha-table th {
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #687789;
+  background-color: #F8FAFC;
+  border-bottom: 1px solid #DFE4EA;
+  padding: 10px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.pravaha-table td {
+  font-size: 13px;
+  color: #202C3A;
+  padding: 10px 12px;
+  border-bottom: 1px solid #EDF1F5;
+  vertical-align: middle;
+}
+
+.pravaha-table tbody tr:hover td {
+  background-color: #F8FAFC;
+}
+
+.pravaha-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C4CDD7;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9AA7B5;
+}
+
+/* Print layout for Reports view */
+@media print {
+  aside, header, .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  body {
+    background: #FFFFFF !important;
+  }
+}
