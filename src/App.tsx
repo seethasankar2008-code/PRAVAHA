@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppShell } from './components/AppShell';
-import { JudgesDemoMode } from './components/judges/JudgesDemoMode';
+import { JudgesPresentationMode } from './components/judges/JudgesPresentationMode';
 import { CommandCentrePage } from './pages/CommandCentrePage';
 import { CoolingStrategiesPage } from './pages/CoolingStrategiesPage';
 import { DecisionHistoryPage } from './pages/DecisionHistoryPage';
@@ -47,7 +47,7 @@ export function App() {
       <AppShell>
         <ActiveRouteView />
       </AppShell>
-      <JudgesDemoMode />
+      <JudgesPresentationMode />
     </SimulationProvider>
   );
 }

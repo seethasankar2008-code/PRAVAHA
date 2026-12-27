@@ -12,9 +12,7 @@ import {
   History,
   LayoutDashboard,
   Menu,
-  Minimize2,
-  PlaySquare,
-  Presentation,
+  MonitorPlay,
   Radio,
   Scale,
   User,
@@ -52,7 +50,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     facility,
     facilities,
     setFacilityId,
-    running,
     currentTimeLabel,
     alerts,
     presentationOpen,
@@ -240,90 +237,42 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               ))}
             </select>
 
-            {/* Data Mode / Backend provenance indicator */}
+            {/* Subtle Backend Status Indicator (no bright green glow clutter) */}
             <div
-              className={`hidden items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-semibold md:flex ${
-                backendStatus === 'connected'
-                  ? 'border-[#BDE0DF] bg-[#E9F5F5] text-[#237473]'
-                  : backendStatus === 'connecting'
-                    ? 'border-[#CBD5E1] bg-[#F8FAFC] text-[#495B6E]'
-                    : running
-                      ? 'border-[#EED3A3] bg-[#FDF4E6] text-[#B87314]'
-                      : 'border-[#CBD5E1] bg-[#F1F5F9] text-[#495B6E]'
-              }`}
+              className="hidden items-center gap-1.5 rounded border border-[#DFE4EA] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#495B6E] md:flex"
               title={
                 backendStatus === 'connected'
-                  ? `Connected to FastAPI backend (${backendHealth?.databaseDialect?.toUpperCase() ?? 'DB'}). Telemetry is physics-modeled; Borg 2011-2 rows are real historical trace data.`
-                  : 'Backend API offline — running local browser simulation engine fallback.'
+                  ? `Connected to FastAPI backend (${backendHealth?.databaseDialect?.toUpperCase() ?? 'DB'}).`
+                  : 'Running local browser simulation engine.'
               }
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  backendStatus === 'connected'
-                    ? 'bg-[#329A99]'
-                    : running
-                      ? 'bg-[#B87314] animate-pulse'
-                      : 'bg-[#687789]'
+                  backendStatus === 'connected' ? 'bg-[#2868B2]' : 'bg-[#8B9BB0]'
                 }`}
               />
               {backendStatus === 'connected'
-                ? presentationOpen
-                  ? 'LIVE DATA'
-                  : `LIVE API · ${(backendHealth?.databaseDialect ?? 'DB').toUpperCase()}`
+                ? (backendHealth?.databaseDialect ?? 'API').toUpperCase()
                 : backendStatus === 'connecting'
-                  ? 'CONNECTING…'
-                  : running
-                    ? presentationOpen
-                      ? 'SIMULATION MODE'
-                      : 'SIMULATION FALLBACK'
-                    : 'SIM PAUSED'}
+                  ? 'Connecting…'
+                  : 'Local'}
             </div>
 
-            {/* Clock (hidden in Presentation Mode to reduce recording clutter) */}
-            {!presentationOpen && (
-              <div className="tabular-nums hidden rounded border border-[#DFE4EA] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#495B6E] xl:block">
-                {currentTimeLabel}
-              </div>
-            )}
+            {/* Subtle Clock */}
+            <div className="tabular-nums hidden px-1.5 text-[11px] font-medium text-[#687789] xl:block">
+              {currentTimeLabel}
+            </div>
 
-            {/* Dedicated Judges Demo trigger */}
-            {!presentationOpen && (
-              <button
-                type="button"
-                onClick={() => setJudgesDemoOpen(true)}
-                className="inline-flex h-8 items-center gap-1.5 rounded border border-[#6E63B8]/50 bg-[#F1EFFA] px-2.5 text-xs font-semibold text-[#5B50A3] transition-colors hover:border-[#6E63B8] hover:bg-[#E7E3F7] focus-visible:outline-2 focus-visible:outline-[#6E63B8]"
-              >
-                <PlaySquare className="h-3.5 w-3.5" strokeWidth={1.85} />
-                <span className="hidden xl:inline">Enter Judges Demo</span>
-                <span className="xl:hidden">Judges Demo</span>
-              </button>
-            )}
-
-            {/* Presentation Mode Toggle (near Alerts & Profile) */}
-            {presentationOpen ? (
-              <button
-                type="button"
-                aria-label="Exit Presentation Mode"
-                aria-pressed="true"
-                onClick={() => setPresentationOpen(false)}
-                title="Exit Presentation Mode (Esc)"
-                className="inline-flex h-8 items-center gap-1.5 rounded border border-[#329A99] bg-[#142334] px-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1D3148] focus-visible:outline-2 focus-visible:outline-[#329A99]"
-              >
-                <Minimize2 className="h-3.5 w-3.5 text-[#7FD3D2]" strokeWidth={2} />
-                <span className="hidden sm:inline">Exit Presentation</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                aria-label="Enter Presentation Mode"
-                aria-pressed="false"
-                onClick={() => setPresentationOpen(true)}
-                title="Enter Presentation Mode (1920×1080 clean view)"
-                className="flex h-8 w-8 items-center justify-center rounded border border-[#DFE4EA] bg-white text-[#495B6E] transition-colors hover:border-[#2868B2] hover:bg-[#F0F6FC] hover:text-[#2868B2] focus-visible:outline-2 focus-visible:outline-[#2868B2]"
-              >
-                <Presentation className="h-4 w-4" strokeWidth={1.75} />
-              </button>
-            )}
+            {/* Elegant Presentation Mode Icon Button (opens 4-section Judges Presentation Mode) */}
+            <button
+              type="button"
+              aria-label="Open Judges Presentation Mode"
+              onClick={() => setJudgesDemoOpen(true)}
+              title="Judges Presentation Mode"
+              className="flex h-8 w-8 items-center justify-center rounded border border-[#DFE4EA] bg-white text-[#495B6E] transition-colors hover:border-[#2868B2] hover:bg-[#F0F6FC] hover:text-[#2868B2] focus-visible:outline-2 focus-visible:outline-[#2868B2]"
+            >
+              <MonitorPlay className="h-4 w-4" strokeWidth={1.75} />
+            </button>
 
             {/* Alerts dropdown */}
             <div className="relative">
@@ -394,16 +343,18 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               )}
             </div>
 
-            {/* Profile (minimised in Presentation Mode) */}
+            {/* Profile */}
             {!presentationOpen && (
-              <div className="hidden items-center gap-2 border-l border-[#DFE4EA] pl-2.5 sm:flex">
+              <div
+                className="hidden items-center gap-2 border-l border-[#DFE4EA] pl-2.5 sm:flex"
+                title="Ops Architect"
+              >
                 <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#142334] text-white">
                   <User className="h-3.5 w-3.5" strokeWidth={1.8} />
                 </div>
-                <div className="hidden leading-tight lg:block">
-                  <div className="text-[11px] font-semibold text-[#202C3A]">Ops Architect</div>
-                  <div className="text-[10px] text-[#687789]">Reviewer Mode</div>
-                </div>
+                <span className="hidden text-[11px] font-medium text-[#202C3A] lg:inline">
+                  Ops Architect
+                </span>
               </div>
             )}
           </div>
